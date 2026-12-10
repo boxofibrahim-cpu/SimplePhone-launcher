@@ -52,7 +52,9 @@ final class Ui {
         b.setTextColor(fg);
         b.setGravity(Gravity.CENTER);
         b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setMaxLines(2);
+        // One word (ANSWER, CALL, a name) stays on one line so it is never split in the middle.
+        boolean oneWord = !text.trim().contains(" ") && !text.contains("\n");
+        b.setMaxLines(oneWord ? 1 : 2);
         int p = dp(c, 12);
         b.setPadding(p, p, p, p);
         b.setAutoSizeTextTypeUniformWithConfiguration(18, 80, 2, TypedValue.COMPLEX_UNIT_SP);

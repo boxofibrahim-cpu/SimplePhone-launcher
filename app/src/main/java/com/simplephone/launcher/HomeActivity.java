@@ -45,6 +45,9 @@ public class HomeActivity extends Activity implements CallManager.Listener {
     /** After 30 seconds without a touch, the contacts list closes and the CALL button returns. */
     private final Runnable backToStart = this::showCallButton;
     private static final long IDLE_MS = 30_000;
+    private static final int REQ_CONTACT = 300;
+    /** A person picked from the full contact list, waiting to be confirmed. */
+    private String pendingName, pendingNumber;
 
     /** Screen turned off: go back to the starting screen. */
     private final BroadcastReceiver screenOffReceiver = new BroadcastReceiver() {
@@ -168,7 +171,13 @@ public class HomeActivity extends Activity implements CallManager.Listener {
     protected void onResume() {
         super.onResume();
         applyClockFormat();
-        showCallButton();
+        if (pendingNumber != null) {
+            showConfirm(pendingName, pendingNumber, false);
+            pendingName = null;
+            pendingNumber = null;
+        } else {
+            showCallButton();
+        }
         Alarms.scheduleAll(this);
         String next = Alarms.nextText(this);
         alarmLine.setText(next);
@@ -268,7 +277,10 @@ public class HomeActivity extends Activity implements CallManager.Listener {
         }
         TextView call = Ui.bigButton(this, "CALL", Ui.GREEN, Ui.WHITE);
         Ui.onClick(call, v -> showContacts());
+        // The button takes one third of the area, in the middle.
+        panel.addView(new View(this), Ui.weight(true, 1f, 0));
         panel.addView(call, Ui.weight(true, 1f, m));
+        panel.addView(new View(this), Ui.weight(true, 1f, 0));
     }
 
     /** Second step: the contacts. Tapping one calls; BACK (or 30 s idle) returns. */
@@ -299,8 +311,31 @@ public class HomeActivity extends Activity implements CallManager.Listener {
             }
             panel.addView(row, Ui.weight(true, 1f, 0));
         }
-        addBackButton();
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.HORIZONTAL);
+        TextView back = Ui.bigButton(this, "BACK", Ui.GREY, Ui.WHITE);
+        Ui.onClick(back, v -> showCallButton());
+        TextView more = Ui.bigButton(this, "More people", Ui.BLUE, Ui.WHITE);
+        more.setMaxLines(1);
+        Ui.onClick(more, v -> {
+            handler.removeCallbacks(backToStart);
+            startActivityForResult(new Intent(this, ContactListActivity.class), REQ_CONTACT);
+        });
+        bottom.addView(back, Ui.weight(false, 1.4f, m));
+        bottom.addView(more, Ui.weight(false, 1f, m));
+        panel.addView(bottom, Ui.weight(true, 0.6f, 0));
         handler.postDelayed(backToStart, IDLE_MS);
+    }
+
+    /** A person was picked from the full contact list: ask before calling. */
+    @SuppressWarnings("deprecation")
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_CONTACT && resultCode == RESULT_OK && data != null) {
+            pendingName = data.getStringExtra(ContactListActivity.EXTRA_NAME);
+            pendingNumber = data.getStringExtra(ContactListActivity.EXTRA_NUMBER);
+        }
     }
 
     /** Missed-call bar tapped: ask first, with one big button, instead of calling at once. */

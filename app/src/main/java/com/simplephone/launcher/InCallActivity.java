@@ -158,12 +158,12 @@ public class InCallActivity extends Activity implements CallManager.Listener {
         speakerBtn = null;
         int m = Ui.dp(this, 8);
         if (newMode == MODE_RINGING) {
-            TextView answer = Ui.bigButton(this, "✔  ANSWER", Ui.GREEN, Ui.WHITE);
+            TextView answer = Ui.bigButton(this, "ANSWER", Ui.GREEN, Ui.WHITE);
             Ui.onClick(answer, v -> {
                 Call c = CallManager.current();
                 if (c != null) c.answer(VideoProfile.STATE_AUDIO_ONLY);
             });
-            TextView decline = Ui.bigButton(this, "✖  DECLINE", Ui.RED, Ui.WHITE);
+            TextView decline = Ui.bigButton(this, "DECLINE", Ui.RED, Ui.WHITE);
             Ui.onClick(decline, v -> {
                 Call c = CallManager.current();
                 if (c != null) c.reject(false, null);
@@ -172,6 +172,7 @@ public class InCallActivity extends Activity implements CallManager.Listener {
             buttons.addView(decline, Ui.weight(true, 1f, m));
         } else if (newMode == MODE_ACTIVE) {
             speakerBtn = Ui.bigButton(this, "LOUDSPEAKER", Ui.BLUE, Ui.WHITE);
+            speakerBtn.setMaxLines(2);
             Ui.onClick(speakerBtn, v -> toggleSpeaker());
             TextView end = Ui.bigButton(this, "END CALL", Ui.RED, Ui.WHITE);
             Ui.onClick(end, v -> {
