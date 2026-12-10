@@ -97,6 +97,12 @@
             </intent-filter>
         </receiver>
 
+        <!-- All phone contacts in big letters -->
+        <activity
+            android:name=".ContactListActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
         <!-- PIN-protected family settings -->
         <activity
             android:name=".AdminActivity"
