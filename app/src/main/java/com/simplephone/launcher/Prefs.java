@@ -27,6 +27,9 @@ final class Prefs {
     static boolean loudspeaker(Context c) { return sp(c).getBoolean("loudspeaker", false); }
     static boolean lockVolume(Context c) { return sp(c).getBoolean("lockVolume", true); }
     static boolean kiosk(Context c) { return sp(c).getBoolean("kiosk", true); }
+    /** Seconds of no use before the screen turns off and the phone locks. */
+    static int screenTimeout(Context c) { return sp(c).getInt("screenTimeout", 30); }
+    static void setScreenTimeout(Context c, int sec) { sp(c).edit().putInt("screenTimeout", sec).apply(); }
     static boolean blockApps(Context c) { return sp(c).getBoolean("blockApps", true); }
     static void setBlockApps(Context c, boolean on) { sp(c).edit().putBoolean("blockApps", on).apply(); }
     static boolean setupDone(Context c) { return sp(c).getBoolean("setupDone", false); }

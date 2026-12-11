@@ -14,7 +14,7 @@ import android.provider.Settings;
 /**
  * Locks the volumes: the call (earpiece) volume always at maximum, and the ring and alarm
  * volumes at the levels chosen in family settings. Whenever anything changes them,
- * they are put straight back.
+ * they are put straight back. The screen timeout (auto lock) is kept the same way.
  */
 final class VolumeGuard {
     private static ContentObserver observer;
@@ -31,11 +31,25 @@ final class VolumeGuard {
         int ring = Prefs.ringVolume(c);
         setPercent(am, AudioManager.STREAM_RING, ring);
         setPercent(am, AudioManager.STREAM_ALARM, Prefs.alarmVolume(c));
+        lockScreenTimeout(c);
         try {
             int wanted = ring > 0 ? AudioManager.RINGER_MODE_NORMAL : AudioManager.RINGER_MODE_VIBRATE;
             if (am.getRingerMode() != wanted) am.setRingerMode(wanted);
         } catch (SecurityException ignored) {
             // Do Not Disturb is on and we were not given access to change it.
+        }
+    }
+
+    /** Keeps Android's screen timeout at the chosen value (needs "Modify system settings"). */
+    static void lockScreenTimeout(Context c) {
+        try {
+            if (!Settings.System.canWrite(c)) return;
+            int wanted = Prefs.screenTimeout(c) * 1000;
+            int now = Settings.System.getInt(c.getContentResolver(), Settings.System.SCREEN_OFF_TIMEOUT, -1);
+            if (now != wanted) {
+                Settings.System.putInt(c.getContentResolver(), Settings.System.SCREEN_OFF_TIMEOUT, wanted);
+            }
+        } catch (Exception ignored) {
         }
     }
 

@@ -84,6 +84,9 @@ public class AdminActivity extends Activity {
     private Switch sw24, swSpeaker, swVolume, swKiosk, swBlock;
     private SeekBar ringBar, alarmBar;
     private int clockColorSel;
+    private int timeoutSel;
+    private static final int[] TIMEOUTS = {15, 30, 60, 120};
+    private static final String[] TIMEOUT_NAMES = {"15 sec", "30 sec", "1 min", "2 min"};
     private EditText pinField;
     private Ringtone testing;
 
@@ -173,6 +176,10 @@ public class AdminActivity extends Activity {
         statusRow("Helper: close pop-ups, block other apps", "Accessibility › Simple Phone › On",
                 PopupCloser.instance != null,
                 v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        statusRow("Screen auto lock", "Allow \"Modify system settings\" for Simple Phone",
+                Settings.System.canWrite(this),
+                v -> startActivity(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                        android.net.Uri.parse("package:" + getPackageName()))));
         statusRow("Volume in Do Not Disturb", "Lets the app keep the ringer on", dnd,
                 v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)));
         statusRow("Full lock (optional)", Kiosk.isOwner(this)
@@ -373,6 +380,28 @@ public class AdminActivity extends Activity {
         clockColorSel = Prefs.clockColor(this);
         swatches(card, Ui.CLOCK_CHOICES, clockColorSel, color -> clockColorSel = color);
         divider(card);
+        small(card, "Screen turns off and locks after");
+        timeoutSel = Prefs.screenTimeout(this);
+        LinearLayout chips = new LinearLayout(this);
+        List<TextView> chipViews = new ArrayList<>();
+        for (int k = 0; k < TIMEOUTS.length; k++) {
+            final int sec = TIMEOUTS[k];
+            TextView chip = text(TIMEOUT_NAMES[k], 15, Color.WHITE, true);
+            chip.setGravity(Gravity.CENTER);
+            chip.setBackground(chipBg(sec == timeoutSel));
+            chipViews.add(chip);
+            chip.setOnClickListener(v -> {
+                timeoutSel = sec;
+                for (int j = 0; j < chipViews.size(); j++) {
+                    chipViews.get(j).setBackground(chipBg(TIMEOUTS[j] == sec));
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+            lp.setMargins(dp(2), 0, dp(2), dp(10));
+            chips.addView(chip, lp);
+        }
+        card.addView(chips, Ui.wrap());
+        divider(card);
         sw24 = switchRow(card, "24-hour clock", "Off shows 5:19 instead of 17:19", Prefs.use24h(this));
         sw24.setOnCheckedChangeListener((b, on) -> {
             for (int i = 0; i < Prefs.ALARMS; i++) updateAlarmHeader(i);
@@ -469,6 +498,7 @@ public class AdminActivity extends Activity {
         Prefs.setOptions(this, sw24.isChecked(), swSpeaker.isChecked(), swVolume.isChecked(), swKiosk.isChecked());
         Prefs.setClockColor(this, clockColorSel);
         Prefs.setBlockApps(this, swBlock.isChecked());
+        Prefs.setScreenTimeout(this, timeoutSel);
         Prefs.setVolumes(this, ringBar.getProgress(), alarmBar.getProgress());
         for (int i = 0; i < Prefs.ALARMS; i++) {
             int days = 0;
