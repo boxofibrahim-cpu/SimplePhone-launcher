@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="popup_closer_description">When the phone is locked, Simple Phone closes any open pop-up (for example a USSD message) and goes back to its home screen, so it always starts the same way. It does not read or store anything on the screen.</string>
+    <string name="popup_closer_description">Simple Phone closes pop-ups from the phone app (for example USSD or call cost messages) and sends any other app straight back to its home screen, so the phone always stays simple. It only looks at pop-ups from the phone app, to find their Cancel button, and does not store anything.</string>
 </resources>
