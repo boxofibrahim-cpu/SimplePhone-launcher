@@ -27,6 +27,8 @@ final class Prefs {
     static boolean loudspeaker(Context c) { return sp(c).getBoolean("loudspeaker", false); }
     static boolean lockVolume(Context c) { return sp(c).getBoolean("lockVolume", true); }
     static boolean kiosk(Context c) { return sp(c).getBoolean("kiosk", true); }
+    static boolean blockApps(Context c) { return sp(c).getBoolean("blockApps", true); }
+    static void setBlockApps(Context c, boolean on) { sp(c).edit().putBoolean("blockApps", on).apply(); }
     static boolean setupDone(Context c) { return sp(c).getBoolean("setupDone", false); }
 
     static void setOptions(Context c, boolean use24h, boolean loudspeaker, boolean lockVolume, boolean kiosk) {

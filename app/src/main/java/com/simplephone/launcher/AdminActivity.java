@@ -81,7 +81,7 @@ public class AdminActivity extends Activity {
     private final TextView[] alarmTimeBtn = new TextView[Prefs.ALARMS];
 
     // options
-    private Switch sw24, swSpeaker, swVolume, swKiosk;
+    private Switch sw24, swSpeaker, swVolume, swKiosk, swBlock;
     private SeekBar ringBar, alarmBar;
     private int clockColorSel;
     private EditText pinField;
@@ -170,7 +170,7 @@ public class AdminActivity extends Activity {
                 v -> requestDialerRole());
         statusRow("Permissions", "Calls, contacts and notifications", missingPerms().isEmpty(),
                 v -> requestPerms());
-        statusRow("Close pop-ups when locked", "Accessibility › Simple Phone › On",
+        statusRow("Helper: close pop-ups, block other apps", "Accessibility › Simple Phone › On",
                 PopupCloser.instance != null,
                 v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         statusRow("Volume in Do Not Disturb", "Lets the app keep the ringer on", dnd,
@@ -384,6 +384,9 @@ public class AdminActivity extends Activity {
         small(card, "Family PIN (at least 4 digits)");
         pinField = field(card, "PIN", Prefs.pin(this), InputType.TYPE_CLASS_NUMBER);
         divider(card);
+        swBlock = switchRow(card, "Block other apps",
+                "Games and other apps close at once (needs the helper in Setup)", Prefs.blockApps(this));
+        divider(card);
         swKiosk = switchRow(card, "Full lock",
                 "Blocks notifications, settings and other apps (needs the computer setup)",
                 Prefs.kiosk(this));
@@ -465,6 +468,7 @@ public class AdminActivity extends Activity {
         Prefs.setPin(this, pin);
         Prefs.setOptions(this, sw24.isChecked(), swSpeaker.isChecked(), swVolume.isChecked(), swKiosk.isChecked());
         Prefs.setClockColor(this, clockColorSel);
+        Prefs.setBlockApps(this, swBlock.isChecked());
         Prefs.setVolumes(this, ringBar.getProgress(), alarmBar.getProgress());
         for (int i = 0; i < Prefs.ALARMS; i++) {
             int days = 0;
