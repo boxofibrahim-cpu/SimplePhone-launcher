@@ -9,6 +9,11 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.speech.tts.TextToSpeech;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -46,6 +51,29 @@ public class HomeActivity extends Activity implements CallManager.Listener {
     private final Runnable backToStart = this::showCallButton;
     private static final long IDLE_MS = 30_000;
     private static final int REQ_CONTACT = 300;
+    private static final int REQ_MISSED = 301;
+    private boolean pendingFromMissed = false;
+
+    // ---- pocket-dial protection ----
+    private SensorManager sensors;
+    private Sensor proximity;
+    /** True while the top of the phone is covered (in a pocket, against a leg…). */
+    private boolean covered = false;
+    private final SensorEventListener proximityListener = new SensorEventListener() {
+        @Override public void onSensorChanged(SensorEvent e) {
+            float max = proximity.getMaximumRange();
+            covered = e.values[0] < Math.min(max, 3f);
+            if (covered && countingDown) cancelCountdown();
+        }
+        @Override public void onAccuracyChanged(Sensor s, int a) { }
+    };
+
+    // ---- spoken countdown before a call ----
+    private TextToSpeech tts;
+    private boolean ttsReady = false;
+    private boolean countingDown = false;
+    private Runnable countdownTick;
+    private static final int COUNTDOWN_SECONDS = 3;
     /** A person picked from the full contact list, waiting to be confirmed. */
     private String pendingName, pendingNumber;
 
@@ -123,9 +151,13 @@ public class HomeActivity extends Activity implements CallManager.Listener {
         missedText = Ui.bigButton(this, "", Ui.ORANGE, Ui.BLACK);
         missedText.setMaxLines(3);
         Ui.onClick(missedText, v -> {
-            String who = Prefs.missedName(this);
-            String n = Prefs.missedNumber(this);
-            showConfirm(who.isEmpty() ? n : who, n, true);
+            List<Prefs.Missed> list = Prefs.missedList(this);
+            if (list.size() == 1) {
+                showConfirm(list.get(0).who(), list.get(0).number, true);
+            } else if (!list.isEmpty()) {
+                handler.removeCallbacks(backToStart);
+                startActivityForResult(new Intent(this, MissedCallsActivity.class), REQ_MISSED);
+            }
         });
         TextView clear = Ui.bigButton(this, "✕", Ui.GREY, Ui.WHITE);
         Ui.onClick(clear, v -> {
@@ -144,8 +176,12 @@ public class HomeActivity extends Activity implements CallManager.Listener {
         root.addView(panel, Ui.weight(true, 4.5f, 0));
 
         setContentView(root);
+        sensors = getSystemService(SensorManager.class);
+        proximity = sensors == null ? null : sensors.getDefaultSensor(Sensor.TYPE_PROXIMITY);
+        tts = new TextToSpeech(this, status -> ttsReady = status == TextToSpeech.SUCCESS);
         VolumeGuard.start(this);
         ScreenWatcher.start(this);
+        Speaker.start(this);
         IntentFilter off = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(screenOffReceiver, off, Context.RECEIVER_EXPORTED);
@@ -172,7 +208,8 @@ public class HomeActivity extends Activity implements CallManager.Listener {
         super.onResume();
         applyClockFormat();
         if (pendingNumber != null) {
-            showConfirm(pendingName, pendingNumber, false);
+            showConfirm(pendingName, pendingNumber, pendingFromMissed);
+            pendingFromMissed = false;
             pendingName = null;
             pendingNumber = null;
         } else {
@@ -190,6 +227,10 @@ public class HomeActivity extends Activity implements CallManager.Listener {
         hideStatusBar();
         VolumeGuard.maxOut(this);
         Kiosk.apply(this);
+        covered = false;
+        if (proximity != null && Prefs.pocketGuard(this)) {
+            sensors.registerListener(proximityListener, proximity, SensorManager.SENSOR_DELAY_NORMAL);
+        }
     }
 
     @Override
@@ -197,6 +238,8 @@ public class HomeActivity extends Activity implements CallManager.Listener {
         super.onPause();
         handler.removeCallbacks(askPinRunnable);
         handler.removeCallbacks(backToStart);
+        if (countingDown) cancelCountdown();
+        if (sensors != null) sensors.unregisterListener(proximityListener);
         CallManager.removeListener(this);
         try {
             unregisterReceiver(batteryReceiver);
@@ -216,6 +259,7 @@ public class HomeActivity extends Activity implements CallManager.Listener {
             unregisterReceiver(screenOffReceiver);
         } catch (Exception ignored) {
         }
+        if (tts != null) tts.shutdown();
         super.onDestroy();
     }
 
@@ -234,6 +278,13 @@ public class HomeActivity extends Activity implements CallManager.Listener {
     /** Any touch restarts the 30-second timer while the contacts list is open. */
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
+        // In a pocket: ignore every touch.
+        if (covered && Prefs.pocketGuard(this)) return true;
+        // During the countdown, a touch anywhere cancels the call.
+        if (countingDown) {
+            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) cancelCountdown();
+            return true;
+        }
         if (handler.hasCallbacks(backToStart)) {
             handler.removeCallbacks(backToStart);
             handler.postDelayed(backToStart, IDLE_MS);
@@ -243,6 +294,7 @@ public class HomeActivity extends Activity implements CallManager.Listener {
 
     /** The start state: CALL button showing, no dialogs open. */
     private void resetToStart() {
+        if (countingDown) cancelCountdown();
         if (pinDialog != null && pinDialog.isShowing()) pinDialog.dismiss();
         handler.removeCallbacks(askPinRunnable);
         showCallButton();
@@ -276,7 +328,7 @@ public class HomeActivity extends Activity implements CallManager.Listener {
             return;
         }
         TextView call = Ui.bigButton(this, "CALL", Ui.GREEN, Ui.WHITE);
-        Ui.onClick(call, v -> showContacts());
+        Ui.onHold(call, Prefs.holdToCall(this), this::showContacts);
         // The button takes one third of the area, in the middle.
         panel.addView(new View(this), Ui.weight(true, 1f, 0));
         panel.addView(call, Ui.weight(true, 1f, m));
@@ -300,10 +352,8 @@ public class HomeActivity extends Activity implements CallManager.Listener {
                     final int slot = filled.get(k);
                     TextView b = Ui.bigButton(this, Prefs.name(this, slot),
                             Prefs.slotColor(this, slot), Ui.WHITE);
-                    Ui.onClick(b, v -> {
-                        showCallButton();
-                        CallHelper.call(this, Prefs.number(this, slot));
-                    });
+                    Ui.onHold(b, Prefs.holdToCall(this), () ->
+                            startCall(Prefs.name(this, slot), Prefs.number(this, slot), false));
                     row.addView(b, Ui.weight(false, 1f, m));
                 } else {
                     row.addView(new View(this), Ui.weight(false, 1f, m));
@@ -332,7 +382,9 @@ public class HomeActivity extends Activity implements CallManager.Listener {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_CONTACT && resultCode == RESULT_OK && data != null) {
+        if ((requestCode == REQ_CONTACT || requestCode == REQ_MISSED)
+                && resultCode == RESULT_OK && data != null) {
+            pendingFromMissed = requestCode == REQ_MISSED;
             pendingName = data.getStringExtra(ContactListActivity.EXTRA_NAME);
             pendingNumber = data.getStringExtra(ContactListActivity.EXTRA_NUMBER);
         }
@@ -343,14 +395,57 @@ public class HomeActivity extends Activity implements CallManager.Listener {
         panel.removeAllViews();
         int m = Ui.dp(this, 6);
         TextView b = Ui.bigButton(this, "CALL " + who, Ui.GREEN, Ui.WHITE);
-        Ui.onClick(b, v -> {
-            showCallButton();
-            if (CallHelper.call(this, number) && clearMissed) Prefs.clearMissed(this);
-            refreshMissed();
-        });
+        Ui.onHold(b, Prefs.holdToCall(this), () -> startCall(who, number, clearMissed));
         panel.addView(b, Ui.weight(true, 2f, m));
         addBackButton();
         handler.postDelayed(backToStart, IDLE_MS);
+    }
+
+    /** Says "Calling Abay", waits 3 seconds (a touch anywhere cancels), then dials. */
+    private void startCall(String who, String number, boolean clearMissed) {
+        handler.removeCallbacks(backToStart);
+        if (!Prefs.callCountdown(this)) {
+            dial(number, clearMissed);
+            return;
+        }
+        countingDown = true;
+        panel.removeAllViews();
+        TextView cancel = Ui.bigButton(this, "", Ui.RED, Ui.WHITE);
+        cancel.setMaxLines(3);
+        panel.addView(cancel, Ui.weight(true, 1f, Ui.dp(this, 6)));
+        if (ttsReady) tts.speak("Calling " + who, TextToSpeech.QUEUE_FLUSH, null, "call");
+        final int[] left = {COUNTDOWN_SECONDS};
+        countdownTick = new Runnable() {
+            @Override public void run() {
+                if (!countingDown) return;
+                if (left[0] <= 0) {
+                    countingDown = false;
+                    dial(number, clearMissed);
+                    return;
+                }
+                cancel.setText("Calling " + who + "  " + left[0] + "\nTOUCH TO CANCEL");
+                left[0]--;
+                handler.postDelayed(this, 1000);
+            }
+        };
+        countdownTick.run();
+    }
+
+    private void cancelCountdown() {
+        countingDown = false;
+        if (countdownTick != null) handler.removeCallbacks(countdownTick);
+        if (tts != null) {
+            tts.stop();
+            if (ttsReady) tts.speak("Cancelled", TextToSpeech.QUEUE_FLUSH, null, "cancel");
+        }
+        Ui.buzz(this, 80);
+        showCallButton();
+    }
+
+    private void dial(String number, boolean clearMissed) {
+        showCallButton();
+        if (CallHelper.call(this, number) && clearMissed) Prefs.removeMissed(this, number);
+        refreshMissed();
     }
 
     private void addBackButton() {
@@ -368,15 +463,18 @@ public class HomeActivity extends Activity implements CallManager.Listener {
     }
 
     private void refreshMissed() {
-        String number = Prefs.missedNumber(this);
-        if (number.isEmpty()) {
+        List<Prefs.Missed> list = Prefs.missedList(this);
+        if (list.isEmpty()) {
             missedRow.setVisibility(View.GONE);
             return;
         }
-        String who = Prefs.missedName(this);
-        if (who.isEmpty()) who = number;
-        String time = DateFormat.getTimeFormat(this).format(new java.util.Date(Prefs.missedTime(this)));
-        missedText.setText("MISSED CALL: " + who + " (" + time + ")");
+        Prefs.Missed last = list.get(0);
+        String time = DateFormat.getTimeFormat(this).format(new java.util.Date(last.time));
+        if (list.size() == 1) {
+            missedText.setText("MISSED CALL: " + last.who() + " (" + time + ")");
+        } else {
+            missedText.setText(list.size() + " MISSED CALLS\nLatest: " + last.who() + " (" + time + ")");
+        }
         missedRow.setVisibility(View.VISIBLE);
     }
 

@@ -76,6 +76,60 @@ final class Ui {
         });
     }
 
+    static final long HOLD_MS = 1000;
+
+    /**
+     * Press and hold for one second to act (when hold is on). The button dims while held,
+     * and the phone vibrates when the action is accepted. A short touch does nothing.
+     */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    static void onHold(View v, boolean hold, Runnable action) {
+        if (!hold) {
+            onClick(v, x -> action.run());
+            return;
+        }
+        android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        Runnable fire = () -> {
+            v.setAlpha(1f);
+            v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS,
+                    HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+            buzz(v.getContext(), 150);
+            action.run();
+        };
+        v.setOnClickListener(null);
+        v.setOnTouchListener((x, e) -> {
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    x.setAlpha(0.6f);
+                    h.postDelayed(fire, HOLD_MS);
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    if (e.getX() < 0 || e.getY() < 0 || e.getX() > x.getWidth() || e.getY() > x.getHeight()) {
+                        h.removeCallbacks(fire);
+                        x.setAlpha(1f);
+                    }
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    h.removeCallbacks(fire);
+                    x.setAlpha(1f);
+                    return true;
+            }
+            return true;
+        });
+    }
+
+    static void buzz(Context c, long ms) {
+        try {
+            android.os.Vibrator vib = c.getSystemService(android.os.Vibrator.class);
+            if (vib != null && vib.hasVibrator()) {
+                vib.vibrate(android.os.VibrationEffect.createOneShot(ms,
+                        android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
     static LinearLayout.LayoutParams weight(boolean vertical, float w, int marginPx) {
         LinearLayout.LayoutParams lp = vertical
                 ? new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, w)

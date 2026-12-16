@@ -81,7 +81,7 @@ public class AdminActivity extends Activity {
     private final TextView[] alarmTimeBtn = new TextView[Prefs.ALARMS];
 
     // options
-    private Switch sw24, swSpeaker, swVolume, swKiosk, swBlock;
+    private Switch sw24, swSpeaker, swVolume, swKiosk, swBlock, swPocket, swHold, swCountdown, swSpeak;
     private SeekBar ringBar, alarmBar;
     private int clockColorSel;
     private int timeoutSel;
@@ -370,6 +370,19 @@ public class AdminActivity extends Activity {
         swVolume = switchRow(card, "Lock volumes",
                 "Call earpiece always at maximum; ring and alarm as set above", Prefs.lockVolume(this));
         divider(card);
+        swSpeak = switchRow(card, "Say the time when unlocked",
+                "\"It is 9:52 in the morning\", plus missed calls", Prefs.speakTime(this));
+        divider(card);
+        swPocket = switchRow(card, "Pocket protection",
+                "Touches are ignored while the top of the phone is covered", Prefs.pocketGuard(this));
+        divider(card);
+        swHold = switchRow(card, "Press and hold to call",
+                "CALL and names need a 1-second hold; the phone vibrates when accepted",
+                Prefs.holdToCall(this));
+        divider(card);
+        swCountdown = switchRow(card, "Say name and wait 3 seconds",
+                "\"Calling Abay\" is spoken; a touch anywhere cancels", Prefs.callCountdown(this));
+        divider(card);
         swSpeaker = switchRow(card, "Always use loudspeaker", "Every call starts on speaker",
                 Prefs.loudspeaker(this));
     }
@@ -499,6 +512,8 @@ public class AdminActivity extends Activity {
         Prefs.setClockColor(this, clockColorSel);
         Prefs.setBlockApps(this, swBlock.isChecked());
         Prefs.setScreenTimeout(this, timeoutSel);
+        Prefs.setSpeakTime(this, swSpeak.isChecked());
+        Prefs.setCallSafety(this, swPocket.isChecked(), swHold.isChecked(), swCountdown.isChecked());
         Prefs.setVolumes(this, ringBar.getProgress(), alarmBar.getProgress());
         for (int i = 0; i < Prefs.ALARMS; i++) {
             int days = 0;

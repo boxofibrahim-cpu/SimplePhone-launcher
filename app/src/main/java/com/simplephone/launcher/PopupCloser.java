@@ -50,6 +50,7 @@ public class PopupCloser extends AccessibilityService {
         super.onServiceConnected();
         instance = this;
         ScreenWatcher.start(this);
+        Speaker.start(this);
         IntentFilter f = new IntentFilter(Intent.ACTION_USER_PRESENT);
         f.addAction(Intent.ACTION_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(unlockReceiver, f, Context.RECEIVER_EXPORTED);
