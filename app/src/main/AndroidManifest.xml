@@ -16,6 +16,13 @@
         android:name="android.permission.SCHEDULE_EXACT_ALARM"
         android:maxSdkVersion="32" />
 
+    <!-- Needed to find the phone's text-to-speech voice (Android 11+) -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"
@@ -97,6 +104,12 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <!-- List of missed calls -->
+        <activity
+            android:name=".MissedCallsActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
 
         <!-- All phone contacts in big letters -->
         <activity
