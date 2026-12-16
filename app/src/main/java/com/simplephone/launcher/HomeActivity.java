@@ -198,7 +198,7 @@ public class HomeActivity extends Activity implements CallManager.Listener {
         proximity = sensors == null ? null : sensors.getDefaultSensor(Sensor.TYPE_PROXIMITY);
         tts = new TextToSpeech(this, status -> {
             ttsReady = status == TextToSpeech.SUCCESS;
-            if (ttsReady) Speaker.useMaleVoice(tts);
+            if (ttsReady) Speaker.applyVoice(this, tts);
         });
         VolumeGuard.start(this);
         ScreenWatcher.start(this);
@@ -433,6 +433,7 @@ public class HomeActivity extends Activity implements CallManager.Listener {
         TextView cancel = Ui.bigButton(this, "", Ui.RED, Ui.WHITE);
         cancel.setMaxLines(3);
         panel.addView(cancel, Ui.weight(true, 1f, Ui.dp(this, 6)));
+        if (ttsReady) Speaker.applyVoice(this, tts);
         if (ttsReady) tts.speak("Calling " + who, TextToSpeech.QUEUE_FLUSH, null, "call");
         final int[] left = {COUNTDOWN_SECONDS};
         countdownTick = new Runnable() {

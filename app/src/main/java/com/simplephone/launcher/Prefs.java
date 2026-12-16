@@ -39,6 +39,10 @@ final class Prefs {
                 .putBoolean("callCountdown", countdown).apply();
     }
 
+    /** Name of the chosen speech voice, or "" for the phone's normal voice. */
+    static String voiceName(Context c) { return sp(c).getString("voiceName", ""); }
+    static void setVoiceName(Context c, String name) { sp(c).edit().putString("voiceName", name).apply(); }
+
     static boolean speakTime(Context c) { return sp(c).getBoolean("speakTime", true); }
     static void setSpeakTime(Context c, boolean on) { sp(c).edit().putBoolean("speakTime", on).apply(); }
     static boolean blockApps(Context c) { return sp(c).getBoolean("blockApps", true); }

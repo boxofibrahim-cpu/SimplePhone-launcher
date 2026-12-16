@@ -98,6 +98,9 @@ public class AdminActivity extends Activity {
     private static final String[] TIMEOUT_NAMES = {"15 sec", "30 sec", "1 min", "2 min"};
     private EditText pinField;
     private Ringtone testing;
+    private String voiceSel;
+    private TextView voiceSub;
+    private android.speech.tts.TextToSpeech voiceTts;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -416,6 +419,10 @@ public class AdminActivity extends Activity {
                 AudioManager.STREAM_ALARM, alarmBar.getProgress()));
         card.addView(testAlarm, leftWrap());
         divider(card);
+        voiceSel = Prefs.voiceName(this);
+        voiceSub = actionRow(card, "Voice", "", v -> pickVoice());
+        showVoiceName();
+        divider(card);
         swVolume = switchRow(card, "Lock volumes",
                 "Call earpiece always at maximum; ring and alarm as set above", Prefs.lockVolume(this));
         divider(card);
@@ -512,6 +519,89 @@ public class AdminActivity extends Activity {
     }
 
     // =====================================================================
+    // Voice choice
+    // =====================================================================
+
+    private static final String SAMPLE = "It is 9 52 in the morning. Calling Abay.";
+
+    private void showVoiceName() {
+        voiceSub.setText(voiceSel.isEmpty() ? "Phone's normal voice" : voiceLabel(voiceSel));
+    }
+
+    /** "English (United States) · voice iom", from a name like en-us-x-iom-local. */
+    private String voiceLabel(String name) {
+        String[] p = name.toLowerCase(Locale.ROOT).split("[-_#]");
+        String id = p.length >= 4 ? p[3] : name;
+        return "Voice " + id + (name.contains("network") ? " (needs internet)" : "");
+    }
+
+    /** Lists the installed voices in the phone's language; tapping one plays a sample. */
+    private void pickVoice() {
+        Toast.makeText(this, "Loading voices…", Toast.LENGTH_SHORT).show();
+        if (voiceTts != null) voiceTts.shutdown();
+        voiceTts = new android.speech.tts.TextToSpeech(this, status -> runOnUiThread(() -> {
+            if (status != android.speech.tts.TextToSpeech.SUCCESS) {
+                Toast.makeText(this, "No speech engine on this phone", Toast.LENGTH_LONG).show();
+                return;
+            }
+            List<android.speech.tts.Voice> list = new ArrayList<>();
+            String lang = Locale.getDefault().getLanguage();
+            try {
+                for (android.speech.tts.Voice v : voiceTts.getVoices()) {
+                    if (!v.getLocale().getLanguage().equals(lang)) continue;
+                    if (v.getFeatures() != null && v.getFeatures().contains("notInstalled")) continue;
+                    list.add(v);
+                }
+            } catch (Exception ignored) {
+            }
+            // Voices on the phone first, then by country, then by name.
+            list.sort((x, y) -> {
+                int n = Boolean.compare(x.isNetworkConnectionRequired(), y.isNetworkConnectionRequired());
+                if (n != 0) return n;
+                int c = x.getLocale().getDisplayCountry().compareTo(y.getLocale().getDisplayCountry());
+                return c != 0 ? c : x.getName().compareTo(y.getName());
+            });
+            String[] labels = new String[list.size() + 1];
+            labels[0] = "Phone's normal voice";
+            int checked = 0;
+            for (int i = 0; i < list.size(); i++) {
+                android.speech.tts.Voice v = list.get(i);
+                String country = v.getLocale().getDisplayCountry();
+                labels[i + 1] = (country.isEmpty() ? "" : country + " · ") + voiceLabel(v.getName());
+                if (v.getName().equals(voiceSel)) checked = i + 1;
+            }
+            final String[] chosen = {voiceSel};
+            new AlertDialog.Builder(this)
+                    .setTitle("Pick a voice (tap to hear it)")
+                    .setSingleChoiceItems(labels, checked, (d, which) -> {
+                        voiceTts.setPitch(1f);
+                        voiceTts.setSpeechRate(1f);
+                        if (which == 0) {
+                            chosen[0] = "";
+                            if (voiceTts.getDefaultVoice() != null) voiceTts.setVoice(voiceTts.getDefaultVoice());
+                        } else {
+                            chosen[0] = list.get(which - 1).getName();
+                            voiceTts.setVoice(list.get(which - 1));
+                        }
+                        voiceTts.speak(SAMPLE, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "sample");
+                    })
+                    .setPositiveButton("Use this voice", (d, w) -> {
+                        voiceSel = chosen[0];
+                        showVoiceName();
+                        voiceTts.stop();
+                    })
+                    .setNegativeButton("Cancel", (d, w) -> voiceTts.stop())
+                    .show();
+        }));
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (voiceTts != null) voiceTts.shutdown();
+        super.onDestroy();
+    }
+
+    // =====================================================================
     // Life cycle
     // =====================================================================
 
@@ -568,6 +658,8 @@ public class AdminActivity extends Activity {
         Prefs.setBlockApps(this, swBlock.isChecked());
         Prefs.setScreenTimeout(this, timeoutSel);
         Prefs.setSpeakTime(this, swSpeak.isChecked());
+        Prefs.setVoiceName(this, voiceSel);
+        Speaker.voiceChanged(this);
         Prefs.setCallSafety(this, swPocket.isChecked(), swHold.isChecked(), swCountdown.isChecked());
         Prefs.setVolumes(this, ringBar.getProgress(), alarmBar.getProgress());
         for (int i = 0; i < Prefs.ALARMS; i++) {
@@ -907,18 +999,20 @@ public class AdminActivity extends Activity {
         return s;
     }
 
-    private void actionRow(LinearLayout card, String title, String sub, View.OnClickListener l) {
+    private TextView actionRow(LinearLayout card, String title, String sub, View.OnClickListener l) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(14), 0, dp(14));
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         texts.addView(text(title, 17, Color.WHITE, true));
-        if (sub != null) texts.addView(text(sub, 14, TEXT2, false));
+        TextView subView = text(sub == null ? "" : sub, 14, TEXT2, false);
+        if (sub != null) texts.addView(subView);
         row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         row.addView(text("›", 26, TEXT2, false));
         Ui.onClick(row, l);
         card.addView(row, Ui.wrap());
+        return subView;
     }
 
     private void statusRow(String title, String sub, boolean ok, View.OnClickListener fix) {

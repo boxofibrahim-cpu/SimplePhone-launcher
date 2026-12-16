@@ -52,44 +52,32 @@ final class Speaker {
         return h12 + " " + mm + " " + part;
     }
 
-    /** Voices known to be male in Google's and Samsung's speech engines. */
-    private static final String[] MALE_HINTS = {
-            "#male", "_male", "-male", "iom", "iol", "tpd", "gbd", "rjs", "smtm", "jmn", "ahd"
-    };
-
     /**
-     * Picks a man's voice in the phone's language if one is installed. Android does not say
-     * which voices are male, so known names are used; otherwise the voice is made deeper.
+     * Uses the voice chosen in family settings, or the phone's normal voice
+     * (normal pitch and speed) when none is chosen.
      */
-    static void useMaleVoice(TextToSpeech t) {
+    static void applyVoice(Context c, TextToSpeech t) {
         try {
-            java.util.Locale want = t.getDefaultVoice() != null
-                    ? t.getDefaultVoice().getLocale() : java.util.Locale.getDefault();
-            android.speech.tts.Voice best = null;
+            t.setPitch(1.0f);
+            t.setSpeechRate(1.0f);
+            String want = Prefs.voiceName(c);
+            if (want.isEmpty()) {
+                if (t.getDefaultVoice() != null) t.setVoice(t.getDefaultVoice());
+                return;
+            }
             for (android.speech.tts.Voice v : t.getVoices()) {
-                String n = v.getName().toLowerCase(java.util.Locale.ROOT);
-                if (n.contains("female")) continue;
-                if (!v.getLocale().getLanguage().equals(want.getLanguage())) continue;
-                if (v.getFeatures() != null && v.getFeatures().contains("notInstalled")) continue;
-                for (String h : MALE_HINTS) {
-                    if (n.contains(h)) {
-                        // Prefer a voice stored on the phone (works without internet).
-                        if (best == null || (best.isNetworkConnectionRequired() && !v.isNetworkConnectionRequired())) {
-                            best = v;
-                        }
-                        break;
-                    }
+                if (v.getName().equals(want)) {
+                    t.setVoice(v);
+                    return;
                 }
             }
-            if (best != null) {
-                t.setVoice(best);
-                t.setPitch(0.95f);
-            } else {
-                t.setPitch(0.7f); // no male voice found: make the default voice deeper
-            }
-            t.setSpeechRate(0.9f); // a little slower, easier to follow
         } catch (Exception ignored) {
         }
+    }
+
+    /** Called after the voice is changed in family settings. */
+    static synchronized void voiceChanged(Context c) {
+        if (tts != null && ready) applyVoice(c, tts);
     }
 
     static synchronized void say(Context c, String text) {
@@ -98,12 +86,13 @@ final class Speaker {
             tts = new TextToSpeech(c.getApplicationContext(), status -> {
                 synchronized (Speaker.class) {
                     ready = status == TextToSpeech.SUCCESS;
-                    if (ready) useMaleVoice(tts);
+                    if (ready) applyVoice(c, tts);
                     if (ready && pending != null) tts.speak(pending, TextToSpeech.QUEUE_FLUSH, null, "time");
                     pending = null;
                 }
             });
         } else if (ready) {
+            applyVoice(c, tts);
             tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "time");
         } else {
             pending = text;
