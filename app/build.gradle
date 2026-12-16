@@ -10,8 +10,8 @@ android {
         applicationId 'com.simplephone.launcher'
         minSdk 29          // Android 10 or newer
         targetSdk 34
-        versionCode 5
-        versionName '1.4'
+        versionCode 6
+        versionName '1.5'
     }
 
     // A fixed key, so every new build installs over the old one (settings are kept).
