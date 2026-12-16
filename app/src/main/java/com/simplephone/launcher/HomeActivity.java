@@ -178,7 +178,10 @@ public class HomeActivity extends Activity implements CallManager.Listener {
         setContentView(root);
         sensors = getSystemService(SensorManager.class);
         proximity = sensors == null ? null : sensors.getDefaultSensor(Sensor.TYPE_PROXIMITY);
-        tts = new TextToSpeech(this, status -> ttsReady = status == TextToSpeech.SUCCESS);
+        tts = new TextToSpeech(this, status -> {
+            ttsReady = status == TextToSpeech.SUCCESS;
+            if (ttsReady) Speaker.useMaleVoice(tts);
+        });
         VolumeGuard.start(this);
         ScreenWatcher.start(this);
         Speaker.start(this);

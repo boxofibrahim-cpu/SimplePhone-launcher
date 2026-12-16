@@ -71,12 +71,15 @@ final class Ui {
     /** Click that also gives a little vibration, so it is clear the press worked. */
     static void onClick(View v, View.OnClickListener l) {
         v.setOnClickListener(x -> {
-            x.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            // A short, firm buzz on every button, even if the phone's touch vibration is off.
+            buzz(x.getContext(), TAP_MS);
             l.onClick(x);
         });
     }
 
     static final long HOLD_MS = 1000;
+    /** Vibration lengths: a short tick for a tap or the start of a hold, a long one when a hold is accepted. */
+    static final long TAP_MS = 40, ACCEPT_MS = 150;
 
     /**
      * Press and hold for one second to act (when hold is on). The button dims while held,
@@ -93,7 +96,7 @@ final class Ui {
             v.setAlpha(1f);
             v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS,
                     HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-            buzz(v.getContext(), 150);
+            buzz(v.getContext(), ACCEPT_MS);
             action.run();
         };
         v.setOnClickListener(null);
@@ -101,6 +104,7 @@ final class Ui {
             switch (e.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN:
                     x.setAlpha(0.6f);
+                    buzz(x.getContext(), 20); // light tick: "keep holding"
                     h.postDelayed(fire, HOLD_MS);
                     return true;
                 case android.view.MotionEvent.ACTION_MOVE:

@@ -108,7 +108,7 @@ public class AdminActivity extends Activity {
         TextView title = text("Family settings", 28, Color.WHITE, true);
         bar.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         TextView cancel = pill("Cancel", FIELD);
-        cancel.setOnClickListener(v -> confirmDiscard());
+        Ui.onClick(cancel, v -> confirmDiscard());
         bar.addView(cancel);
         root.addView(bar, Ui.wrap());
 
@@ -218,7 +218,7 @@ public class AdminActivity extends Activity {
             body.setPadding(0, 0, 0, dp(12));
             body.setVisibility(View.GONE);
             card.addView(body, Ui.wrap());
-            header.setOnClickListener(v -> toggle(body, arrow));
+            Ui.onClick(header, v -> toggle(body, arrow));
 
             names[i] = field(body, "Name", Prefs.name(this, i),
                     InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
@@ -230,11 +230,11 @@ public class AdminActivity extends Activity {
             LinearLayout actions = new LinearLayout(this);
             actions.setPadding(0, dp(8), 0, dp(4));
             TextView pick = pill("Pick from contacts", FIELD);
-            pick.setOnClickListener(v -> startActivityForResult(
+            Ui.onClick(pick, v -> startActivityForResult(
                     new Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI),
                     REQ_PICK + slot));
             TextView clear = pill("Clear", FIELD);
-            clear.setOnClickListener(v -> {
+            Ui.onClick(clear, v -> {
                 names[slot].setText("");
                 numbers[slot].setText("");
             });
@@ -289,12 +289,12 @@ public class AdminActivity extends Activity {
             body.setPadding(0, 0, 0, dp(12));
             body.setVisibility(View.GONE);
             card.addView(body, Ui.wrap());
-            header.setOnClickListener(v -> body.setVisibility(
+            Ui.onClick(header, v -> body.setVisibility(
                     body.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
 
             alarmTimeBtn[i] = pill("", FIELD);
             alarmTimeBtn[i].setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
-            alarmTimeBtn[i].setOnClickListener(v -> new TimePickerDialog(this, (tp, h, m) -> {
+            Ui.onClick(alarmTimeBtn[i], v -> new TimePickerDialog(this, (tp, h, m) -> {
                 alarmHour[a] = h;
                 alarmMinute[a] = m;
                 alarmOn[a].setChecked(true);
@@ -310,7 +310,7 @@ public class AdminActivity extends Activity {
                 TextView chip = text(DAY_NAMES[d], 15, Color.WHITE, true);
                 chip.setGravity(Gravity.CENTER);
                 chip.setBackground(chipBg(alarmDays[i][d]));
-                chip.setOnClickListener(v -> {
+                Ui.onClick(chip, v -> {
                     alarmDays[a][d] = !alarmDays[a][d];
                     chip.setBackground(chipBg(alarmDays[a][d]));
                     updateAlarmHeader(a);
@@ -357,13 +357,13 @@ public class AdminActivity extends Activity {
         LinearLayout card = section("Sound and calls", "Volumes are locked at these levels.");
         ringBar = slider(card, "Ring volume", Prefs.ringVolume(this));
         TextView testRing = pill("Test ring (3 s)", FIELD);
-        testRing.setOnClickListener(v -> testSound(RingtoneManager.TYPE_RINGTONE,
+        Ui.onClick(testRing, v -> testSound(RingtoneManager.TYPE_RINGTONE,
                 AudioManager.STREAM_RING, ringBar.getProgress()));
         card.addView(testRing, leftWrap());
         divider(card);
         alarmBar = slider(card, "Alarm volume", Prefs.alarmVolume(this));
         TextView testAlarm = pill("Test alarm (3 s)", FIELD);
-        testAlarm.setOnClickListener(v -> testSound(RingtoneManager.TYPE_ALARM,
+        Ui.onClick(testAlarm, v -> testSound(RingtoneManager.TYPE_ALARM,
                 AudioManager.STREAM_ALARM, alarmBar.getProgress()));
         card.addView(testAlarm, leftWrap());
         divider(card);
@@ -403,7 +403,7 @@ public class AdminActivity extends Activity {
             chip.setGravity(Gravity.CENTER);
             chip.setBackground(chipBg(sec == timeoutSel));
             chipViews.add(chip);
-            chip.setOnClickListener(v -> {
+            Ui.onClick(chip, v -> {
                 timeoutSel = sec;
                 for (int j = 0; j < chipViews.size(); j++) {
                     chipViews.get(j).setBackground(chipBg(TIMEOUTS[j] == sec));
@@ -725,6 +725,7 @@ public class AdminActivity extends Activity {
         int[][] states = {{android.R.attr.state_checked}, {}};
         s.setThumbTintList(new ColorStateList(states, new int[]{Color.WHITE, 0xFFBDBDBD}));
         s.setTrackTintList(new ColorStateList(states, new int[]{OK, 0xFF48484A}));
+        Ui.onClick(s, x -> { });  // vibrate when the switch itself is tapped
         return s;
     }
 
@@ -739,7 +740,7 @@ public class AdminActivity extends Activity {
         row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         Switch s = styledSwitch(checked);
         row.addView(s);
-        row.setOnClickListener(v -> s.toggle());
+        Ui.onClick(row, v -> s.toggle());
         card.addView(row, Ui.wrap());
         return s;
     }
@@ -754,7 +755,7 @@ public class AdminActivity extends Activity {
         if (sub != null) texts.addView(text(sub, 14, TEXT2, false));
         row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         row.addView(text("›", 26, TEXT2, false));
-        row.setOnClickListener(l);
+        Ui.onClick(row, l);
         card.addView(row, Ui.wrap());
     }
 
@@ -778,7 +779,7 @@ public class AdminActivity extends Activity {
         row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         if (!ok && fix != null) {
             TextView fixBtn = pill("Fix", Ui.BLUE);
-            fixBtn.setOnClickListener(fix);
+            Ui.onClick(fixBtn, fix);
             row.addView(fixBtn);
         }
         statusCard.addView(row, Ui.wrap());
@@ -843,7 +844,7 @@ public class AdminActivity extends Activity {
         for (int color : colors) {
             View v = new View(this);
             v.setBackground(swatchShape(color, color == selected));
-            v.setOnClickListener(x -> {
+            Ui.onClick(v, x -> {
                 for (int k = 0; k < views.size(); k++) {
                     views.get(k).setBackground(swatchShape(colors[k], views.get(k) == x));
                 }
