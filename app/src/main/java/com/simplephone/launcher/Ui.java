@@ -41,6 +41,76 @@ final class Ui {
 
     private Ui() {}
 
+    /** A colour a little darker, for the bottom edge of a button. */
+    static int darker(int color) {
+        int r = (int) (((color >> 16) & 0xFF) * 0.6), g = (int) (((color >> 8) & 0xFF) * 0.6),
+                bl = (int) ((color & 0xFF) * 0.6);
+        return 0xFF000000 | (r << 16) | (g << 8) | bl;
+    }
+
+    /** A lighter tint of a colour, for the letter circles. */
+    static int lighter(int color) {
+        int r = (color >> 16) & 0xFF, g = (color >> 8) & 0xFF, bl = color & 0xFF;
+        r += (255 - r) * 0.55; g += (255 - g) * 0.55; bl += (255 - bl) * 0.55;
+        return 0xFF000000 | (r << 16) | (g << 8) | bl;
+    }
+
+    /** Flat, round-cornered button face with a darker bottom edge, so it looks pressable. */
+    static android.graphics.drawable.Drawable buttonShape(Context c, int bg) {
+        float r = dp(c, 22);
+        GradientDrawable edge = new GradientDrawable();
+        edge.setColor(darker(bg));
+        edge.setCornerRadius(r);
+        GradientDrawable face = new GradientDrawable();
+        face.setColor(bg);
+        face.setCornerRadius(r);
+        android.graphics.drawable.LayerDrawable layers =
+                new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{edge, face});
+        layers.setLayerInset(1, 0, 0, 0, dp(c, 6));
+        return new RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), layers, null);
+    }
+
+    /** A contact button: a big circle with the first letter, then the name. */
+    static TextView contactButton(Context c, String name, int bg) {
+        TextView b = bigButton(c, name, bg, WHITE);
+        b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        b.setPadding(dp(c, 16), dp(c, 8), dp(c, 12), dp(c, 14));
+        b.setCompoundDrawablePadding(dp(c, 16));
+        String letter = name.trim().isEmpty() ? "?" : name.trim().substring(0, 1).toUpperCase(java.util.Locale.ROOT);
+        LetterCircle d = new LetterCircle(letter, lighter(bg), darker(bg));
+        int size = dp(c, 56);
+        d.setBounds(0, 0, size, size);
+        b.setCompoundDrawables(d, null, null, null);
+        return b;
+    }
+
+    /** A filled circle with one letter in the middle. */
+    static final class LetterCircle extends android.graphics.drawable.Drawable {
+        private final String letter;
+        private final android.graphics.Paint fill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Paint text = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+        LetterCircle(String letter, int bg, int fg) {
+            this.letter = letter;
+            fill.setColor(bg);
+            text.setColor(fg);
+            text.setTypeface(Typeface.DEFAULT_BOLD);
+            text.setTextAlign(android.graphics.Paint.Align.CENTER);
+        }
+
+        @Override public void draw(android.graphics.Canvas canvas) {
+            android.graphics.Rect b = getBounds();
+            float cx = b.exactCenterX(), cy = b.exactCenterY(), rad = Math.min(b.width(), b.height()) / 2f;
+            canvas.drawCircle(cx, cy, rad, fill);
+            text.setTextSize(rad * 1.1f);
+            android.graphics.Paint.FontMetrics fm = text.getFontMetrics();
+            canvas.drawText(letter, cx, cy - (fm.ascent + fm.descent) / 2f, text);
+        }
+        @Override public void setAlpha(int a) { fill.setAlpha(a); text.setAlpha(a); }
+        @Override public void setColorFilter(android.graphics.ColorFilter f) { }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+
     static int dp(Context c, float v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
     }
@@ -58,11 +128,7 @@ final class Ui {
         int p = dp(c, 12);
         b.setPadding(p, p, p, p);
         b.setAutoSizeTextTypeUniformWithConfiguration(18, 80, 2, TypedValue.COMPLEX_UNIT_SP);
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(bg);
-        shape.setCornerRadius(dp(c, 20));
-        shape.setStroke(dp(c, 3), WHITE);
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x66FFFFFF), shape, null));
+        b.setBackground(buttonShape(c, bg));
         b.setClickable(true);
         b.setFocusable(true);
         return b;

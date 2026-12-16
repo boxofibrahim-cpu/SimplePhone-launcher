@@ -42,8 +42,9 @@ import java.util.List;
  */
 public class HomeActivity extends Activity implements CallManager.Listener {
     private TextClock clock, date;
-    private TextView battery, alarmLine, callBanner, missedText;
-    private LinearLayout missedRow, panel;
+    private TextView batteryText, statusStrip, callBanner;
+    private View batteryFill, batteryEmpty, rule;
+    private LinearLayout batteryRow, panel;
     private AlertDialog pinDialog;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable askPinRunnable = this::askPin;
@@ -107,24 +108,48 @@ public class HomeActivity extends Activity implements CallManager.Listener {
         clock.setAutoSizeTextTypeUniformWithConfiguration(40, 400, 2, TypedValue.COMPLEX_UNIT_SP);
         root.addView(clock, Ui.weight(true, 3.2f, 0));
 
-        date = smallClock(34, Ui.WHITE);
-        date.setFormat12Hour("EEEE\nd MMMM yyyy");
-        date.setFormat24Hour("EEEE\nd MMMM yyyy");
+        // Date on one line: "Thursday, 10 December"
+        date = smallClock(30, Ui.WHITE);
+        date.setFormat12Hour("EEEE, d MMMM");
+        date.setFormat24Hour("EEEE, d MMMM");
+        date.setMaxLines(1);
+        date.setAutoSizeTextTypeUniformWithConfiguration(16, 30, 1, TypedValue.COMPLEX_UNIT_SP);
         root.addView(date, Ui.wrap());
 
-        battery = new TextView(this);
-        battery.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
-        battery.setGravity(Gravity.CENTER);
-        battery.setTypeface(Typeface.DEFAULT_BOLD);
-        battery.setPadding(m, m, m, m);
-        root.addView(battery, Ui.wrap());
+        // A short line in the clock colour separates the time from the rest.
+        rule = new View(this);
+        android.graphics.drawable.GradientDrawable ruleShape = new android.graphics.drawable.GradientDrawable();
+        ruleShape.setColor(Prefs.clockColor(this));
+        ruleShape.setCornerRadius(Ui.dp(this, 2));
+        rule.setBackground(ruleShape);
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 4));
+        rl.setMargins(Ui.dp(this, 60), Ui.dp(this, 8), Ui.dp(this, 60), Ui.dp(this, 8));
+        root.addView(rule, rl);
 
-        alarmLine = new TextView(this);
-        alarmLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
-        alarmLine.setTextColor(Ui.WHITE);
-        alarmLine.setGravity(Gravity.CENTER);
-        alarmLine.setTypeface(Typeface.DEFAULT_BOLD);
-        root.addView(alarmLine, Ui.wrap());
+        // Battery as a bar that fills up, with the percentage next to it.
+        batteryRow = new LinearLayout(this);
+        batteryRow.setGravity(Gravity.CENTER);
+        LinearLayout frame = new LinearLayout(this);
+        android.graphics.drawable.GradientDrawable frameShape = new android.graphics.drawable.GradientDrawable();
+        frameShape.setStroke(Ui.dp(this, 3), Ui.WHITE);
+        frameShape.setCornerRadius(Ui.dp(this, 7));
+        frame.setBackground(frameShape);
+        int fp = Ui.dp(this, 4);
+        frame.setPadding(fp, fp, fp, fp);
+        batteryFill = new View(this);
+        batteryEmpty = new View(this);
+        frame.addView(batteryFill, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 50));
+        frame.addView(batteryEmpty, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 50));
+        batteryRow.addView(frame, new LinearLayout.LayoutParams(Ui.dp(this, 120), Ui.dp(this, 32)));
+        batteryText = new TextView(this);
+        batteryText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+        batteryText.setTypeface(Typeface.DEFAULT_BOLD);
+        batteryText.setTextColor(Ui.WHITE);
+        batteryText.setPadding(Ui.dp(this, 12), 0, 0, 0);
+        batteryRow.addView(batteryText);
+        LinearLayout.LayoutParams brl = Ui.wrap();
+        brl.bottomMargin = Ui.dp(this, 6);
+        root.addView(batteryRow, brl);
 
         // Holding the clock or date for 3 seconds opens the PIN box (for family only).
         View.OnTouchListener hold = (v, e) -> {
@@ -145,30 +170,23 @@ public class HomeActivity extends Activity implements CallManager.Listener {
         cbl.setMargins(m, m, m, m);
         root.addView(callBanner, cbl);
 
-        // --- Missed call banner ---
-        missedRow = new LinearLayout(this);
-        missedRow.setOrientation(LinearLayout.HORIZONTAL);
-        missedText = Ui.bigButton(this, "", Ui.ORANGE, Ui.BLACK);
-        missedText.setMaxLines(3);
-        Ui.onClick(missedText, v -> {
-            List<Prefs.Missed> list = Prefs.missedList(this);
-            if (list.size() == 1) {
-                showConfirm(list.get(0).who(), list.get(0).number, true);
-            } else if (!list.isEmpty()) {
+        // --- One status strip: missed calls and the next alarm ---
+        statusStrip = new TextView(this);
+        statusStrip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        statusStrip.setTypeface(Typeface.DEFAULT_BOLD);
+        statusStrip.setGravity(Gravity.CENTER);
+        statusStrip.setMaxLines(2);
+        int sp = Ui.dp(this, 12);
+        statusStrip.setPadding(sp, sp, sp, sp);
+        Ui.onClick(statusStrip, v -> {
+            if (!Prefs.missedList(this).isEmpty()) {
                 handler.removeCallbacks(backToStart);
                 startActivityForResult(new Intent(this, MissedCallsActivity.class), REQ_MISSED);
             }
         });
-        TextView clear = Ui.bigButton(this, "✕", Ui.GREY, Ui.WHITE);
-        Ui.onClick(clear, v -> {
-            Prefs.clearMissed(this);
-            refreshMissed();
-        });
-        missedRow.addView(missedText, Ui.weight(false, 4f, m));
-        missedRow.addView(clear, Ui.weight(false, 1f, m));
-        LinearLayout.LayoutParams mrl = Ui.wrap();
-        mrl.height = Ui.dp(this, 120);
-        root.addView(missedRow, mrl);
+        LinearLayout.LayoutParams ssl = Ui.wrap();
+        ssl.setMargins(m, m, m, m);
+        root.addView(statusStrip, ssl);
 
         // --- Bottom area: one big CALL button; the contacts only appear after tapping it ---
         panel = new LinearLayout(this);
@@ -219,9 +237,6 @@ public class HomeActivity extends Activity implements CallManager.Listener {
             showCallButton();
         }
         Alarms.scheduleAll(this);
-        String next = Alarms.nextText(this);
-        alarmLine.setText(next);
-        alarmLine.setVisibility(next.isEmpty() ? View.GONE : View.VISIBLE);
         refreshMissed();
         onCallStateChanged();
         CallManager.addListener(this);
@@ -314,6 +329,9 @@ public class HomeActivity extends Activity implements CallManager.Listener {
         clock.setFormat12Hour(fmt);
         clock.setFormat24Hour(fmt);
         clock.setTextColor(Prefs.clockColor(this));
+        if (rule.getBackground() instanceof android.graphics.drawable.GradientDrawable) {
+            ((android.graphics.drawable.GradientDrawable) rule.getBackground()).setColor(Prefs.clockColor(this));
+        }
     }
 
     /** Start state: one huge CALL button under the clock. */
@@ -353,8 +371,7 @@ public class HomeActivity extends Activity implements CallManager.Listener {
                 int k = r * cols + c;
                 if (k < n) {
                     final int slot = filled.get(k);
-                    TextView b = Ui.bigButton(this, Prefs.name(this, slot),
-                            Prefs.slotColor(this, slot), Ui.WHITE);
+                    TextView b = Ui.contactButton(this, Prefs.name(this, slot), Prefs.slotColor(this, slot));
                     Ui.onHold(b, Prefs.holdToCall(this), () ->
                             startCall(Prefs.name(this, slot), Prefs.number(this, slot), false));
                     row.addView(b, Ui.weight(false, 1f, m));
@@ -465,20 +482,36 @@ public class HomeActivity extends Activity implements CallManager.Listener {
         return filled;
     }
 
+    /** The status strip: missed calls (orange, tap for the list) and the next alarm. */
     private void refreshMissed() {
         List<Prefs.Missed> list = Prefs.missedList(this);
-        if (list.isEmpty()) {
-            missedRow.setVisibility(View.GONE);
+        String alarm = Alarms.nextText(this);
+        String missed = "";
+        if (list.size() == 1) {
+            String time = DateFormat.getTimeFormat(this).format(new java.util.Date(list.get(0).time));
+            missed = "Missed call: " + list.get(0).who() + " (" + time + ")";
+        } else if (list.size() > 1) {
+            missed = list.size() + " missed calls · latest " + list.get(0).who();
+        }
+        if (missed.isEmpty() && alarm.isEmpty()) {
+            statusStrip.setVisibility(View.GONE);
             return;
         }
-        Prefs.Missed last = list.get(0);
-        String time = DateFormat.getTimeFormat(this).format(new java.util.Date(last.time));
-        if (list.size() == 1) {
-            missedText.setText("MISSED CALL: " + last.who() + " (" + time + ")");
+        String text = missed.isEmpty() ? alarm : (alarm.isEmpty() ? missed : missed + "\n" + alarm);
+        statusStrip.setText(text);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setCornerRadius(Ui.dp(this, 16));
+        if (missed.isEmpty()) {
+            bg.setColor(0xFF1C1C1E);
+            statusStrip.setTextColor(Ui.WHITE);
+            statusStrip.setClickable(false);
         } else {
-            missedText.setText(list.size() + " MISSED CALLS\nLatest: " + last.who() + " (" + time + ")");
+            bg.setColor(Ui.ORANGE);
+            statusStrip.setTextColor(Ui.BLACK);
+            statusStrip.setClickable(true);
         }
-        missedRow.setVisibility(View.VISIBLE);
+        statusStrip.setBackground(bg);
+        statusStrip.setVisibility(View.VISIBLE);
     }
 
     private void updateBattery(Intent i) {
@@ -486,18 +519,22 @@ public class HomeActivity extends Activity implements CallManager.Listener {
         int scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
         int status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
         if (level < 0 || scale <= 0) return;
-        int pct = Math.round(level * 100f / scale);
+        int pct = Math.max(0, Math.min(100, Math.round(level * 100f / scale)));
         boolean charging = status == BatteryManager.BATTERY_STATUS_CHARGING
                 || status == BatteryManager.BATTERY_STATUS_FULL;
-        if (!charging && pct <= 20) {
-            battery.setText("LOW BATTERY " + pct + "% – PLEASE CHARGE");
-            battery.setTextColor(Ui.WHITE);
-            battery.setBackgroundColor(Ui.RED);
-        } else {
-            battery.setText("Battery " + pct + "%" + (charging ? " (charging)" : ""));
-            battery.setTextColor(0xFFBDBDBD);
-            battery.setBackgroundColor(Color.TRANSPARENT);
-        }
+        boolean low = !charging && pct <= 20;
+        LinearLayout.LayoutParams f = (LinearLayout.LayoutParams) batteryFill.getLayoutParams();
+        LinearLayout.LayoutParams e = (LinearLayout.LayoutParams) batteryEmpty.getLayoutParams();
+        f.weight = Math.max(pct, 3);
+        e.weight = 100 - Math.max(pct, 3);
+        batteryFill.setLayoutParams(f);
+        batteryEmpty.setLayoutParams(e);
+        android.graphics.drawable.GradientDrawable fill = new android.graphics.drawable.GradientDrawable();
+        fill.setColor(low ? Ui.RED : (charging ? 0xFF4CAF50 : Ui.WHITE));
+        fill.setCornerRadius(Ui.dp(this, 3));
+        batteryFill.setBackground(fill);
+        batteryText.setText(low ? pct + "% CHARGE ME" : pct + "%" + (charging ? " charging" : ""));
+        batteryText.setTextColor(low ? 0xFFFF5252 : Ui.WHITE);
     }
 
     @SuppressWarnings("deprecation")

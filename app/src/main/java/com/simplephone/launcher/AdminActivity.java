@@ -62,6 +62,15 @@ public class AdminActivity extends Activity {
     private LinearLayout col;
     private LinearLayout statusCard;
 
+    // pages: a menu first, then one page per section
+    private LinearLayout pageHost, menuPage;
+    private ScrollView scroller;
+    private TextView barTitle, backBtn;
+    private String currentPage = "menu";
+    private final java.util.Map<String, LinearLayout> pages = new java.util.LinkedHashMap<>();
+    private final java.util.Map<String, TextView> summaries = new java.util.HashMap<>();
+    private boolean statusExpanded = false;
+
     // contacts
     private final EditText[] names = new EditText[Prefs.SLOTS];
     private final EditText[] numbers = new EditText[Prefs.SLOTS];
@@ -105,28 +114,37 @@ public class AdminActivity extends Activity {
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(20), dp(16), dp(12), dp(8));
-        TextView title = text("Family settings", 28, Color.WHITE, true);
-        bar.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        backBtn = text("‹", 40, Color.WHITE, true);
+        backBtn.setPadding(0, 0, dp(14), dp(4));
+        backBtn.setVisibility(View.GONE);
+        Ui.onClick(backBtn, v -> showPage("menu"));
+        bar.addView(backBtn);
+        barTitle = text("Family settings", 26, Color.WHITE, true);
+        bar.addView(barTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         TextView cancel = pill("Cancel", FIELD);
         Ui.onClick(cancel, v -> confirmDiscard());
         bar.addView(cancel);
         root.addView(bar, Ui.wrap());
 
         // ---- scrolling content ----
-        ScrollView sv = new ScrollView(this);
-        col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), 0, dp(16), dp(24));
-        sv.addView(col);
-        root.addView(sv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        scroller = new ScrollView(this);
+        pageHost = new LinearLayout(this);
+        pageHost.setOrientation(LinearLayout.VERTICAL);
+        pageHost.setPadding(dp(16), 0, dp(16), dp(24));
+        scroller.addView(pageHost);
+        root.addView(scroller, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        menuPage = newPage("menu", "Family settings", null);
         buildStatus();
         buildContacts();
         buildAlarms();
         buildSound();
+        buildSafety();
         buildAppearance();
         buildSecurity();
         buildAdvanced();
+        buildMenu();
+        showPage("menu");
 
         // ---- save bar ----
         LinearLayout bottom = new LinearLayout(this);
@@ -153,11 +171,16 @@ public class AdminActivity extends Activity {
     // =====================================================================
 
     private void buildStatus() {
-        statusCard = section("Setup", "Each item should be green. Tap a red one to fix it.");
+        col = menuPage;
+        statusCard = card();
     }
+
+    private int statusOk, statusTotal;
 
     private void updateStatus() {
         statusCard.removeAllViews();
+        statusOk = 0;
+        statusTotal = 0;
         RoleManager rm = getSystemService(RoleManager.class);
         boolean dialer = rm != null && rm.isRoleHeld(RoleManager.ROLE_DIALER);
         ResolveInfo ri = getPackageManager().resolveActivity(
@@ -185,10 +208,34 @@ public class AdminActivity extends Activity {
         statusRow("Full lock (optional)", Kiosk.isOwner(this)
                         ? "Set up" : "Needs the one-time computer setup (README)",
                 Kiosk.isOwner(this), null);
+        // All green: fold the list into one line (tap to see it).
+        if (statusOk == statusTotal && !statusExpanded) {
+            statusCard.removeAllViews();
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(14), 0, dp(14));
+            TextView tick = text("✓", 20, Color.WHITE, true);
+            tick.setGravity(Gravity.CENTER);
+            tick.setBackground(rounded(OK, 10));
+            LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(dp(40), dp(40));
+            il.rightMargin = dp(14);
+            row.addView(tick, il);
+            LinearLayout texts = new LinearLayout(this);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            texts.addView(text("Everything is set up", 18, Color.WHITE, true));
+            texts.addView(text(statusOk + " of " + statusTotal + " checks are green · tap to see", 14, TEXT2, false));
+            row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            Ui.onClick(row, v -> {
+                statusExpanded = true;
+                updateStatus();
+            });
+            statusCard.addView(row, Ui.wrap());
+        }
     }
 
     private void buildContacts() {
-        LinearLayout card = section("Contacts", "Shown after Dad taps CALL. Empty ones are hidden.");
+        newPage("contacts", "Contacts", "Shown after Dad holds CALL. Empty ones are hidden.");
+        LinearLayout card = card();
         for (int i = 0; i < Prefs.SLOTS; i++) {
             final int slot = i;
             if (i > 0) divider(card);
@@ -260,7 +307,8 @@ public class AdminActivity extends Activity {
     }
 
     private void buildAlarms() {
-        LinearLayout card = section("Alarms", "Rings with a giant STOP button. No days ticked = rings once.");
+        newPage("alarms", "Alarms", "Rings with a giant STOP button. No days ticked = rings once.");
+        LinearLayout card = card();
         for (int i = 0; i < Prefs.ALARMS; i++) {
             final int a = i;
             if (i > 0) divider(card);
@@ -354,7 +402,8 @@ public class AdminActivity extends Activity {
     }
 
     private void buildSound() {
-        LinearLayout card = section("Sound and calls", "Volumes are locked at these levels.");
+        newPage("sound", "Sound", "Volumes are locked at these levels.");
+        LinearLayout card = card();
         ringBar = slider(card, "Ring volume", Prefs.ringVolume(this));
         TextView testRing = pill("Test ring (3 s)", FIELD);
         Ui.onClick(testRing, v -> testSound(RingtoneManager.TYPE_RINGTONE,
@@ -370,9 +419,13 @@ public class AdminActivity extends Activity {
         swVolume = switchRow(card, "Lock volumes",
                 "Call earpiece always at maximum; ring and alarm as set above", Prefs.lockVolume(this));
         divider(card);
-        swSpeak = switchRow(card, "Say the time when unlocked",
-                "\"It is 9:52 in the morning\", plus missed calls", Prefs.speakTime(this));
-        divider(card);
+        swSpeaker = switchRow(card, "Always use loudspeaker", "Every call starts on speaker",
+                Prefs.loudspeaker(this));
+    }
+
+    private void buildSafety() {
+        newPage("safety", "Call safety", "Stops calls being made by accident.");
+        LinearLayout card = card();
         swPocket = switchRow(card, "Pocket protection",
                 "Touches are ignored while the top of the phone is covered", Prefs.pocketGuard(this));
         divider(card);
@@ -383,12 +436,13 @@ public class AdminActivity extends Activity {
         swCountdown = switchRow(card, "Say name and wait 3 seconds",
                 "\"Calling Abay\" is spoken; a touch anywhere cancels", Prefs.callCountdown(this));
         divider(card);
-        swSpeaker = switchRow(card, "Always use loudspeaker", "Every call starts on speaker",
-                Prefs.loudspeaker(this));
+        swSpeak = switchRow(card, "Say the time when unlocked",
+                "\"It is 9:52 in the morning\", plus missed calls", Prefs.speakTime(this));
     }
 
     private void buildAppearance() {
-        LinearLayout card = section("Appearance", null);
+        newPage("appearance", "Appearance", null);
+        LinearLayout card = card();
         small(card, "Clock colour");
         clockColorSel = Prefs.clockColor(this);
         swatches(card, Ui.CLOCK_CHOICES, clockColorSel, color -> clockColorSel = color);
@@ -422,7 +476,8 @@ public class AdminActivity extends Activity {
     }
 
     private void buildSecurity() {
-        LinearLayout card = section("Security", "Hold the clock for 3 seconds to open this screen.");
+        newPage("security", "Security", "Hold the clock for 3 seconds to open family settings.");
+        LinearLayout card = card();
         small(card, "Family PIN (at least 4 digits)");
         pinField = field(card, "PIN", Prefs.pin(this), InputType.TYPE_CLASS_NUMBER);
         divider(card);
@@ -435,7 +490,7 @@ public class AdminActivity extends Activity {
     }
 
     private void buildAdvanced() {
-        LinearLayout card = section("Advanced", null);
+        LinearLayout card = card();
         actionRow(card, "Open Android settings", "The lock pauses for 10 minutes", v -> {
             save();
             startActivity(new Intent(Settings.ACTION_SETTINGS));
@@ -454,10 +509,6 @@ public class AdminActivity extends Activity {
                             .setNegativeButton("Cancel", null)
                             .show());
         }
-        TextView version = text("Simple Phone " + versionName(), 13, TEXT2, false);
-        version.setGravity(Gravity.CENTER);
-        version.setPadding(0, dp(16), 0, 0);
-        col.addView(version, Ui.wrap());
     }
 
     // =====================================================================
@@ -467,7 +518,7 @@ public class AdminActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        updateStatus();
+        if (currentPage.equals("menu")) showPage("menu");
     }
 
     @Override
@@ -479,6 +530,10 @@ public class AdminActivity extends Activity {
     @SuppressWarnings("deprecation")
     @Override
     public void onBackPressed() {
+        if (!currentPage.equals("menu")) {
+            showPage("menu");
+            return;
+        }
         if (save()) {
             Kiosk.pauseUntil = 0;
             finish();
@@ -650,6 +705,113 @@ public class AdminActivity extends Activity {
         return d;
     }
 
+    /** Starts a new page; everything built next goes on it. */
+    private LinearLayout newPage(String key, String title, String subtitle) {
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setTag(title);
+        if (subtitle != null) {
+            TextView s = text(subtitle, 15, TEXT2, false);
+            s.setPadding(dp(4), dp(4), 0, dp(6));
+            page.addView(s, Ui.wrap());
+        }
+        page.setVisibility(View.GONE);
+        pageHost.addView(page, Ui.wrap());
+        pages.put(key, page);
+        col = page;
+        return page;
+    }
+
+    /** A rounded card on the current page. */
+    private LinearLayout card() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(rounded(CARD, 16));
+        card.setPadding(dp(16), dp(4), dp(16), dp(4));
+        LinearLayout.LayoutParams lp = Ui.wrap();
+        lp.topMargin = dp(12);
+        col.addView(card, lp);
+        return card;
+    }
+
+    private void showPage(String key) {
+        currentPage = key;
+        for (java.util.Map.Entry<String, LinearLayout> e : pages.entrySet()) {
+            e.getValue().setVisibility(e.getKey().equals(key) ? View.VISIBLE : View.GONE);
+        }
+        boolean menu = key.equals("menu");
+        barTitle.setText((String) pages.get(key).getTag());
+        backBtn.setVisibility(menu ? View.GONE : View.VISIBLE);
+        if (menu) {
+            updateSummaries();
+            updateStatus();
+        }
+        scroller.scrollTo(0, 0);
+    }
+
+    /** The menu: one row per section, each with a short summary of its settings. */
+    private void buildMenu() {
+        col = menuPage;
+        LinearLayout card = card();
+        menuRow(card, "contacts", "C", 0xFF1565C0, "Contacts");
+        menuRow(card, "alarms", "A", 0xFFE65100, "Alarms");
+        menuRow(card, "sound", "S", 0xFF6A1B9A, "Sound");
+        menuRow(card, "safety", "P", 0xFF00695C, "Call safety");
+        menuRow(card, "appearance", "L", 0xFFAD1457, "Appearance");
+        menuRow(card, "security", "K", 0xFF424242, "Security");
+        TextView version = text("Simple Phone " + versionName(), 13, TEXT2, false);
+        version.setGravity(Gravity.CENTER);
+        version.setPadding(0, dp(16), 0, 0);
+        col.addView(version, Ui.wrap());
+    }
+
+    private void menuRow(LinearLayout card, String key, String letter, int color, String title) {
+        if (card.getChildCount() > 0) divider(card);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(14), 0, dp(14));
+        TextView icon = text(letter, 18, Color.WHITE, true);
+        icon.setGravity(Gravity.CENTER);
+        icon.setBackground(rounded(color, 10));
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(dp(40), dp(40));
+        il.rightMargin = dp(14);
+        row.addView(icon, il);
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.addView(text(title, 18, Color.WHITE, true));
+        TextView sum = text("", 14, TEXT2, false);
+        texts.addView(sum);
+        summaries.put(key, sum);
+        row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(text("›", 28, TEXT2, false));
+        Ui.onClick(row, v -> showPage(key));
+        card.addView(row, Ui.wrap());
+    }
+
+    private void updateSummaries() {
+        int people = 0;
+        for (int i = 0; i < Prefs.SLOTS; i++) {
+            if (!names[i].getText().toString().trim().isEmpty()
+                    && !numbers[i].getText().toString().trim().isEmpty()) people++;
+        }
+        summaries.get("contacts").setText(people == 0 ? "Nobody added yet"
+                : people + (people == 1 ? " person" : " people") + " on the call screen");
+        int on = 0;
+        for (int i = 0; i < Prefs.ALARMS; i++) if (alarmOn[i].isChecked()) on++;
+        summaries.get("alarms").setText(on == 0 ? "None on" : on + " on");
+        summaries.get("sound").setText("Ring " + ringBar.getProgress() + "% · alarm " + alarmBar.getProgress()
+                + "%" + (swVolume.isChecked() ? " · locked" : ""));
+        List<String> safe = new ArrayList<>();
+        if (swPocket.isChecked()) safe.add("pocket");
+        if (swHold.isChecked()) safe.add("hold");
+        if (swCountdown.isChecked()) safe.add("countdown");
+        if (swSpeak.isChecked()) safe.add("time");
+        summaries.get("safety").setText(safe.isEmpty() ? "All off" : "On: " + String.join(", ", safe));
+        String to = timeoutSel < 60 ? timeoutSel + " sec" : (timeoutSel / 60) + " min";
+        summaries.get("appearance").setText("Locks after " + to + " · " + (sw24.isChecked() ? "24-hour" : "12-hour") + " clock");
+        summaries.get("security").setText("PIN set · other apps " + (swBlock.isChecked() ? "blocked" : "allowed"));
+    }
+
     /** A section heading with a rounded card under it; returns the card. */
     private LinearLayout section(String title, String subtitle) {
         TextView h = text(title.toUpperCase(Locale.ROOT), 14, Ui.YELLOW, true);
@@ -760,6 +922,10 @@ public class AdminActivity extends Activity {
     }
 
     private void statusRow(String title, String sub, boolean ok, View.OnClickListener fix) {
+        if (fix != null) {   // optional items (no Fix button) are not counted
+            statusTotal++;
+            if (ok) statusOk++;
+        }
         if (statusCard.getChildCount() > 0) divider(statusCard);
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
